@@ -1,6 +1,9 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createRover } from './rover.js';
+import { createMissionControl } from './mission/panel.js';
+
+createMissionControl(); // panel de telemetría real de Percy (tecla T)
 
 // ---------------------------------------------------------------
 // Paisaje marciano "de película": cielo caramelo con polvo,

@@ -51,11 +51,74 @@ try {
   await sleep(2500);
   await page.screenshot({ path: 'screenshots/check-start.png' });
 
+  // Control de misión: los 4 datos deben cargar con números reales
+  const MISSION_KEYS = ['distancia', 'altura', 'inclinacion', 'luz'];
+  const missionReady = await page
+    .waitForFunction(
+      (keys) => window.mission && keys.every((k) => window.mission.ready[k] || window.mission.errors[k]),
+      { timeout: 30000, polling: 250 }, MISSION_KEYS
+    )
+    .then(() => true)
+    .catch(() => false);
+  const mission = await page.evaluate(() => window.mission && JSON.parse(JSON.stringify(window.mission)));
+  if (!mission) {
+    errors.push('[check] el control de misión no existe (window.mission)');
+  } else {
+    for (const k of MISSION_KEYS) {
+      const v = mission.values[k];
+      const ok = mission.ready[k] && Number.isFinite(v) && mission.points[k] > 10;
+      console.log(`Misión · ${k.padEnd(11)} ${ok ? 'OK ' : 'FALLA'} valor=${Number.isFinite(v) ? v.toFixed(3) : v} puntos=${mission.points[k] ?? 0} fuente="${mission.sources[k] ?? mission.errors[k] ?? '—'}"`);
+      if (!ok) errors.push(`[check] el dato "${k}" no cargó${mission.errors[k] ? ': ' + mission.errors[k] : ''}`);
+    }
+    if (!missionReady) errors.push('[check] el control de misión no terminó de cargar en 30 s');
+  }
+  await sleep(500);
+  await page.screenshot({ path: 'screenshots/check-mission.png' });
+
+  // Tecla T: oculta y vuelve a mostrar el panel
+  // Espera a que el panel quede (o no) en pantalla, tras la animación de 0.35 s
+  const panelIs = (shown) =>
+    page
+      .waitForFunction(
+        (shown) => {
+          const el = document.getElementById('mission');
+          if (!el) return false;
+          const r = el.getBoundingClientRect();
+          const onScreen = !el.classList.contains('oculto') && r.left < window.innerWidth && getComputedStyle(el).opacity > 0.9;
+          const offScreen = el.classList.contains('oculto') && r.left >= window.innerWidth;
+          return shown ? onScreen : offScreen;
+        },
+        { timeout: 20000, polling: 200 }, shown
+      )
+      .then(() => true)
+      .catch(() => false);
+  await page.focus('canvas');
+  await page.keyboard.press('KeyT');
+  const hiddenOk = await panelIs(false);
+  await page.screenshot({ path: 'screenshots/check-hidden.png' });
+  await page.keyboard.press('KeyT');
+  const shownOk = await panelIs(true);
+  console.log(`Tecla T: oculta ${hiddenOk ? 'OK' : 'FALLA'} · vuelve a mostrar ${shownOk ? 'OK' : 'FALLA'}`);
+  if (!hiddenOk) errors.push('[check] la tecla T no ocultó el control de misión');
+  if (!shownOk) errors.push('[check] la tecla T no volvió a mostrar el control de misión');
+
   // Prueba de manejo: avanza con W y gira con A para dejar huellas
   if (hasRover) {
     // Chrome headless dibuja por software (muy pocos FPS), así que se mantiene
     // la tecla hasta que el rover avance, en lugar de esperar un tiempo fijo.
     const before = await page.evaluate(() => ({ ...window.rover.state }));
+    // Estado de las ruedas: ángulo de giro acumulado y dirección de cada una (en grados)
+    const wheelState = () =>
+      page.evaluate(() =>
+        (window.rover.wheels || []).map((w) => ({
+          name: `${w.slot} ${w.side}`,
+          corner: w.corner,
+          spin: w.spin.rotation[w.axis],
+          steer: (w.angle * 180) / Math.PI,
+        }))
+      );
+    const wheels0 = await wheelState();
+    if (wheels0.length !== 6) errors.push(`[check] se esperaban 6 ruedas animables y hay ${wheels0.length}`);
     const distFrom = (b, m) =>
       page.waitForFunction(
         (b, m) => Math.hypot(window.rover.state.x - b.x, window.rover.state.z - b.z) >= m,
@@ -69,6 +132,9 @@ try {
       (y0) => window.rover.state.yaw - y0 > 0.45,
       { timeout: 90000, polling: 200 }, before.yaw
     ).catch(() => {});
+    // En plena curva: las ruedas de las esquinas deben estar dobladas
+    const turning = await wheelState();
+    await page.screenshot({ path: 'screenshots/check-turn.png' });
     await page.keyboard.up('KeyA');
     await distFrom(before, 9);
     await page.keyboard.up('KeyW');
@@ -77,12 +143,32 @@ try {
     const moved = Math.hypot(after.x - before.x, after.z - before.z);
     console.log(`Manejo: recorrió ${moved.toFixed(1)} m, giro ${(((after.yaw - before.yaw) * 180) / Math.PI).toFixed(0)}°`);
     if (moved < 1) errors.push('[check] el rover no se movió con WASD');
+
+    // Giro en el lugar (solo A): las esquinas se ponen en diagonal
+    const yawSpin0 = await page.evaluate(() => window.rover.state.yaw);
+    await page.keyboard.down('KeyA');
+    await page.waitForFunction((y0) => window.rover.state.yaw - y0 > 0.4, { timeout: 90000, polling: 200 }, yawSpin0).catch(() => {});
+    const inPlace = await wheelState();
+    await page.screenshot({ path: 'screenshots/check-spin.png' });
+    await page.keyboard.up('KeyA');
+
+    const wheels1 = await wheelState();
+    if (wheels0.length === 6) {
+      const fmt = (ws) => ws.map((w) => `${w.name}: ${w.steer.toFixed(0)}°`).join(', ');
+      console.log('Ruedas · vueltas al avanzar: ' +
+        wheels1.map((w, i) => `${((w.spin - wheels0[i].spin) / (2 * Math.PI)).toFixed(1)}`).join(' / '));
+      console.log('Ruedas · dirección en curva: ' + fmt(turning));
+      console.log('Ruedas · dirección girando en el lugar: ' + fmt(inPlace));
+      if (wheels1.some((w, i) => Math.abs(w.spin - wheels0[i].spin) < 1)) errors.push('[check] alguna rueda no giró sobre su eje');
+      if (!turning.filter((w) => w.corner).every((w) => Math.abs(w.steer) > 5)) errors.push('[check] las ruedas de las esquinas no doblaron en la curva');
+      if (turning.filter((w) => !w.corner).some((w) => Math.abs(w.steer) > 0.5)) errors.push('[check] las ruedas del medio no deberían doblar');
+    }
   } else {
     errors.push('[check] el rover no cargó (window.rover no existe)');
   }
 
   await page.screenshot({ path: 'screenshots/check.png' });
-  console.log('Capturas: screenshots/check-start.png, screenshots/check.png');
+  console.log('Capturas: screenshots/check-start.png, check-mission.png, check-hidden.png, check-turn.png, check-spin.png, check.png');
 } catch (e) {
   errors.push(`[check] ${e.message}`);
 } finally {

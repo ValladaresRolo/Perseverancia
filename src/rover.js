@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { GLTFLoader } from 'three/addons/loaders/GLTFLoader.js';
 import { DRACOLoader } from 'three/addons/loaders/DRACOLoader.js';
+import { rigWheels, calibrate, updateWheels } from './wheels.js';
 
 // Medidas reales de Perseverance (NASA): 3.0 m de largo, 2.7 m de ancho, 2.2 m de alto.
 const REAL_HEIGHT = 2.2;
@@ -50,10 +51,24 @@ export async function createRover({ scene, heightAt, obstacles = [], start = { x
   rover.add(model);
   scene.add(rover);
 
+  // Ruedas: separa las 6 ruedas para que rueden y doblen
+  const wheels = rigWheels(model);
+  if (wheels) {
+    calibrate(wheels, rover);
+    console.log(
+      'Ruedas separadas: ' +
+        wheels.map((w) => `${w.slot} ${w.side} (r=${w.radius.toFixed(2)} m${w.corner ? ', dobla' : ''})`).join(' · ')
+    );
+  } else {
+    console.warn('No se pudieron separar las ruedas; quedarán fijas.');
+  }
+
   // Distancias para muestrear el terreno (inclinación) y ubicar las huellas
   const halfLen = size.z * 0.4;
-  const halfTrack = size.x * 0.5 - 0.3;
-  const rearWheelZ = -size.z * 0.38;
+  const halfTrack = wheels
+    ? wheels.reduce((s, w) => s + Math.abs(w.x), 0) / wheels.length
+    : size.x * 0.5 - 0.3;
+  const rearWheelZ = wheels ? Math.min(...wheels.map((w) => w.z)) : -size.z * 0.38;
 
   // ---------- Huellas (InstancedMesh como buffer circular) ----------
   const MAX_PRINTS = 5000;
@@ -101,7 +116,7 @@ export async function createRover({ scene, heightAt, obstacles = [], start = { x
   window.addEventListener('keyup', (e) => keys.delete(e.code));
   window.addEventListener('blur', () => keys.clear());
 
-  const state = { x: start.x, z: start.z, yaw: start.yaw, speed: 0 };
+  const state = { x: start.x, z: start.z, yaw: start.yaw, speed: 0, yawRate: 0 };
   const forward = new THREE.Vector3();
   const basis = new THREE.Matrix4();
   const targetQ = new THREE.Quaternion();
@@ -147,7 +162,8 @@ export async function createRover({ scene, heightAt, obstacles = [], start = { x
 
     // Gira en el lugar o mientras avanza (en reversa el giro se invierte, como un auto)
     const dir = state.speed < -0.05 ? -1 : 1;
-    state.yaw += steer * TURN_RATE * dt * dir;
+    state.yawRate = steer * TURN_RATE * dir;
+    state.yaw += state.yawRate * dt;
 
     const step = state.speed * dt;
     const nx = state.x + Math.sin(state.yaw) * step;
@@ -159,6 +175,7 @@ export async function createRover({ scene, heightAt, obstacles = [], start = { x
     } else {
       state.speed = 0;
     }
+    if (wheels) updateWheels(wheels, state.speed, state.yawRate, dt);
     if (steer !== 0 && Math.abs(state.speed) < 0.05) travelled += Math.abs(TURN_RATE * dt) * halfTrack;
 
     placeOnTerrain(dt);
@@ -173,5 +190,5 @@ export async function createRover({ scene, heightAt, obstacles = [], start = { x
     return forward.set(Math.sin(state.yaw), 0, Math.cos(state.yaw));
   }
 
-  return { object: rover, update, state, getForward, cameraParts, size };
+  return { object: rover, update, state, getForward, cameraParts, size, wheels };
 }
