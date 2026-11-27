@@ -1,0 +1,349 @@
+<title>Open MCT para Percy</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Barlow+Condensed:wght@500;600;700&family=IBM+Plex+Sans:wght@400;500;600&family=IBM+Plex+Mono:wght@400;500&display=swap">
+<style>
+  /* Layout: consola de misión. Una columna de lectura; el mapa usa dos carriles
+     (arranque de la app | viaje de un dato) que se apilan en el teléfono. */
+  :root {
+    --bg: #0e1320;
+    --panel: #161d2e;
+    --panel-2: #1c2538;
+    --line: #2b3652;
+    --fg: #e7eaf2;
+    --muted: #9ba6bf;
+    --rust: #e8743d;
+    --signal: #62b8de;
+    --code-bg: #0a0f1a;
+    --font-display: "Barlow Condensed", "Arial Narrow", system-ui, sans-serif;
+    --font-body: "IBM Plex Sans", system-ui, -apple-system, "Segoe UI", sans-serif;
+    --font-mono: "IBM Plex Mono", ui-monospace, Consolas, monospace;
+    color-scheme: dark;
+  }
+  @media (prefers-color-scheme: light) {
+    :root:not([data-theme="dark"]) {
+      --bg: #f3f5f9; --panel: #ffffff; --panel-2: #eef1f7; --line: #d3d9e6;
+      --fg: #141a2a; --muted: #56617a; --rust: #b4501f; --signal: #1b729c; --code-bg: #eef1f7;
+      color-scheme: light;
+    }
+  }
+  :root[data-theme="light"] {
+    --bg: #f3f5f9; --panel: #ffffff; --panel-2: #eef1f7; --line: #d3d9e6;
+    --fg: #141a2a; --muted: #56617a; --rust: #b4501f; --signal: #1b729c; --code-bg: #eef1f7;
+    color-scheme: light;
+  }
+
+  body {
+    background: var(--bg); color: var(--fg);
+    font: 16px/1.6 var(--font-body);
+    padding-left: max(16px, env(safe-area-inset-left, 0px));
+    padding-right: max(16px, env(safe-area-inset-right, 0px));
+  }
+  .wrap { max-width: 1080px; margin: 0 auto; padding-block: 48px 72px; display: grid; gap: 64px; }
+  .prose { max-width: 68ch; }
+  h1, h2, h3 { font-family: var(--font-display); text-wrap: balance; line-height: 1.1; margin: 0; }
+  h2 { font-size: 2rem; font-weight: 600; letter-spacing: 0.01em; }
+  h3 { font-size: 1.3rem; font-weight: 600; }
+  p { margin: 0; }
+  .eyebrow {
+    font: 500 0.75rem/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.14em; color: var(--rust);
+  }
+  section { display: grid; gap: 20px; }
+  .lead { color: var(--muted); }
+
+  /* ---------- Hero ---------- */
+  .hero { display: grid; gap: 20px; }
+  .hero h1 { font-size: clamp(2.2rem, 5.5vw, 3.6rem); font-weight: 700; max-width: 22ch; }
+  .hero h1 em { font-style: normal; color: var(--rust); }
+  .hero .meta { font: 0.82rem/1.5 var(--font-mono); color: var(--muted); }
+
+  /* ---------- Referencias archivo:línea ---------- */
+  .ref {
+    font: 500 0.78rem/1.3 var(--font-mono); color: var(--signal);
+    text-decoration: none; overflow-wrap: anywhere;
+  }
+  a.ref:hover, a.ref:focus-visible { text-decoration: underline; }
+  a:focus-visible { outline: 2px solid var(--rust); outline-offset: 2px; border-radius: 2px; }
+  code { font-family: var(--font-mono); font-size: 0.9em; }
+
+  /* ---------- Mapa (cajas y flechas) ---------- */
+  .map { display: grid; grid-template-columns: 1fr 1fr; gap: 28px; align-items: start; }
+  .lane { display: grid; gap: 0; min-width: 0; }
+  .lane-head { display: grid; gap: 4px; padding-bottom: 14px; }
+  .lane-head .eyebrow { color: var(--muted); }
+  .box {
+    background: var(--panel); border: 1px solid var(--line); border-radius: 6px;
+    padding: 12px 14px; display: grid; gap: 4px; min-width: 0;
+  }
+  .box.key { border-color: var(--rust); }
+  .box.end { background: var(--panel-2); border-color: var(--signal); }
+  .box b { font-weight: 600; }
+  .box .what { font-size: 0.9rem; color: var(--muted); }
+  .arrow {
+    display: grid; grid-template-columns: 22px 1fr; align-items: center; gap: 8px;
+    padding: 4px 0 4px 14px; color: var(--muted); font-size: 0.8rem;
+  }
+  .arrow svg { width: 22px; height: 28px; }
+  .arrow svg path { stroke: var(--signal); fill: none; stroke-width: 2; }
+  .arrow svg path.head { fill: var(--signal); stroke: none; }
+  .bridge {
+    grid-column: 1 / -1; display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center;
+    border: 1px dashed var(--line); border-radius: 6px; padding: 12px 14px; font-size: 0.9rem; color: var(--muted);
+  }
+  .bridge strong { color: var(--fg); font-weight: 600; }
+  .legend { display: flex; flex-wrap: wrap; gap: 8px 20px; font-size: 0.82rem; color: var(--muted); }
+  .legend span { display: inline-flex; align-items: center; gap: 8px; }
+  .sw { width: 14px; height: 14px; border-radius: 3px; border: 1px solid var(--line); background: var(--panel); }
+  .sw.key { border-color: var(--rust); }
+  .sw.end { border-color: var(--signal); background: var(--panel-2); }
+
+  /* ---------- 5 piezas ---------- */
+  .pieces { list-style: none; margin: 0; padding: 0; display: grid; gap: 1px; background: var(--line); border: 1px solid var(--line); border-radius: 8px; overflow: hidden; }
+  .pieces li { background: var(--panel); padding: 18px 20px; display: grid; grid-template-columns: 2.4rem 1fr; gap: 4px 16px; }
+  .pieces .n { font: 700 1.9rem/1 var(--font-display); color: var(--rust); grid-row: span 3; }
+  .pieces h3 { display: flex; flex-wrap: wrap; gap: 4px 12px; align-items: baseline; }
+  .pieces p { color: var(--muted); max-width: 70ch; }
+  .pieces .like { color: var(--fg); }
+
+  /* ---------- Percy ---------- */
+  .steps { list-style: none; margin: 0; padding: 0; display: grid; gap: 22px; counter-reset: s; }
+  .steps > li { display: grid; gap: 10px; min-width: 0; }
+  .steps > li > h3::before { counter-increment: s; content: "Paso " counter(s) " · "; color: var(--rust); }
+  pre {
+    margin: 0; background: var(--code-bg); border: 1px solid var(--line); border-radius: 6px;
+    padding: 14px 16px; overflow-x: auto; font: 0.82rem/1.55 var(--font-mono); color: var(--fg);
+  }
+  pre .c { color: var(--muted); }
+  .flow {
+    display: flex; flex-wrap: wrap; align-items: center; gap: 8px; font: 500 0.85rem/1.3 var(--font-mono);
+  }
+  .flow span { background: var(--panel); border: 1px solid var(--line); border-radius: 4px; padding: 6px 10px; }
+  .flow i { font-style: normal; color: var(--signal); }
+  .note { border-left: 3px solid var(--rust); padding: 4px 0 4px 14px; color: var(--muted); max-width: 70ch; }
+
+  /* ---------- Verificación ---------- */
+  table { border-collapse: collapse; width: 100%; font-size: 0.88rem; }
+  .table-wrap { overflow-x: auto; border: 1px solid var(--line); border-radius: 6px; }
+  th, td { text-align: left; padding: 10px 14px; border-bottom: 1px solid var(--line); vertical-align: top; }
+  tr:last-child td { border-bottom: 0; }
+  th { font: 500 0.72rem/1 var(--font-mono); text-transform: uppercase; letter-spacing: 0.1em; color: var(--muted); background: var(--panel-2); }
+  td code { color: var(--fg); }
+  .ok { color: var(--signal); font-weight: 600; white-space: nowrap; }
+
+  footer { font-size: 0.82rem; color: var(--muted); }
+
+  @media (max-width: 760px) {
+    .map { grid-template-columns: 1fr; }
+    .pieces li { grid-template-columns: 1.8rem 1fr; padding: 16px; }
+  }
+</style>
+
+<div class="wrap">
+
+  <header class="hero">
+    <p class="eyebrow">Open MCT · software de control de misión de la NASA</p>
+    <h1>Open MCT es una <em>sala de control en el navegador</em>: recibe los datos que manda un vehículo y los muestra en gráficas, tablas y paneles.</h1>
+    <p class="prose lead">Para Percy, eso significa que el simulador cuenta su velocidad, batería o posición, y Open MCT las dibuja en vivo como si estuvieras en el JPL. Todo el programa es un núcleo pequeño al que se le enchufan piezas (plugins). Una de esas piezas sabe de dónde vienen los datos; otra sabe dibujarlos.</p>
+    <p class="meta">Repositorio <a class="ref" href="https://github.com/nasa/openmct/tree/15ad062c5175a6959ba9b3af90160bdb90f3756f">nasa/openmct @ 15ad062</a> · cada caja indica archivo:línea y enlaza a esa línea</p>
+  </header>
+
+  <!-- ===================== MAPA ===================== -->
+  <section aria-labelledby="mapa">
+    <p class="eyebrow">Mapa del repo</p>
+    <h2 id="mapa">Dos recorridos: cómo arranca la app y cómo viaja un dato</h2>
+    <p class="prose lead">A la izquierda, lo que pasa una sola vez al abrir Open MCT. A la derecha, el camino de un número desde que alguien lo produce hasta que aparece como un punto en la gráfica.</p>
+    <div class="legend" aria-hidden="true">
+      <span><i class="sw"></i>paso</span>
+      <span><i class="sw key"></i>pieza clave</span>
+      <span><i class="sw end"></i>resultado visible</span>
+    </div>
+
+    <div class="map">
+      <div class="lane" aria-label="Arranque: núcleo y plugins">
+        <div class="lane-head">
+          <span class="eyebrow">Carril A · arranque</span>
+          <h3>Núcleo y plugins</h3>
+        </div>
+
+        <div class="box key"><b>Se crea la app</b><span class="what"><code>new MCT()</code>: nace el objeto <code>openmct</code>, que todos usan.</span><code class="ref">openmct.js:35</code></div>
+        <div class="arrow"><svg viewBox="0 0 22 28" aria-hidden="true"><path d="M11 0 V20"/><path class="head" d="M5 18 L11 27 L17 18 Z"/></svg><span>el constructor</span></div>
+        <div class="box key"><b>Se pegan las APIs</b><span class="what">Le agrega herramientas: <code>telemetry</code>, <code>objects</code>, <code>types</code>, <code>time</code>…</span><code class="ref">src/MCT.js:95</code></div>
+        <div class="arrow"><svg viewBox="0 0 22 28" aria-hidden="true"><path d="M11 0 V20"/><path class="head" d="M5 18 L11 27 L17 18 Z"/></svg><span>se enchufan piezas</span></div>
+        <div class="box key"><b>Se instalan plugins</b><span class="what"><code>install(plugin)</code> solo llama a la función del plugin con <code>openmct</code>.</span><code class="ref">src/MCT.js:435</code></div>
+        <div class="arrow"><svg viewBox="0 0 22 28" aria-hidden="true"><path d="M11 0 V20"/><path class="head" d="M5 18 L11 27 L17 18 Z"/></svg><span>salen del catálogo</span></div>
+        <div class="box"><b>Catálogo de plugins</b><span class="what">Gráfica, tablas, reloj, guardado local, ejemplos…</span><code class="ref">src/plugins/plugins.js:97</code></div>
+        <div class="arrow"><svg viewBox="0 0 22 28" aria-hidden="true"><path d="M11 0 V20"/><path class="head" d="M5 18 L11 27 L17 18 Z"/></svg><span><code>start()</code></span></div>
+        <div class="box"><b>Arranca la interfaz</b><span class="what">Monta la app Vue en la página.</span><code class="ref">src/MCT.js:411</code><code class="ref">src/MCT.js:385</code></div>
+        <div class="arrow"><svg viewBox="0 0 22 28" aria-hidden="true"><path d="M11 0 V20"/><path class="head" d="M5 18 L11 27 L17 18 Z"/></svg><span>cada vista se anota</span></div>
+        <div class="box end"><b>Registro de vistas</b><span class="what">Aquí se apuntan las formas de mostrar un objeto (la gráfica es una).</span><code class="ref">src/ui/registries/ViewRegistry.js:77</code></div>
+      </div>
+
+      <div class="lane" aria-label="Viaje de un dato de telemetría">
+        <div class="lane-head">
+          <span class="eyebrow">Carril B · un dato</span>
+          <h3>Del proveedor a la gráfica</h3>
+        </div>
+
+        <div class="box key"><b>1 · Se registra el proveedor</b><span class="what">El plugin de ejemplo dice "yo sé dar datos de objetos tipo <code>generator</code>".</span><code class="ref">example/generator/plugin.js:166</code><code class="ref">src/api/telemetry/TelemetryAPI.js:167</code></div>
+        <div class="arrow"><svg viewBox="0 0 22 28" aria-hidden="true"><path d="M11 0 V20"/><path class="head" d="M5 18 L11 27 L17 18 Z"/></svg><span>el usuario abre el objeto</span></div>
+        <div class="box"><b>2 · Se ofrece la gráfica</b><span class="what">Solo si el objeto tiene un eje de tiempo y al menos un número.</span><code class="ref">src/plugins/plot/PlotViewProvider.js:38</code><code class="ref">src/api/telemetry/TelemetryAPI.js:303</code></div>
+        <div class="arrow"><svg viewBox="0 0 22 28" aria-hidden="true"><path d="M11 0 V20"/><path class="head" d="M5 18 L11 27 L17 18 Z"/></svg><span>lee el rango del reloj</span></div>
+        <div class="box key"><b>3 · Pide datos</b><span class="what">Historial con <code>request</code> y datos en vivo con <code>subscribe</code>. La API busca qué proveedor responde.</span><code class="ref">src/plugins/plot/MctPlot.vue:648</code><code class="ref">src/api/telemetry/TelemetryAPI.js:470</code><code class="ref">src/api/telemetry/TelemetryAPI.js:529</code></div>
+        <div class="arrow"><svg viewBox="0 0 22 28" aria-hidden="true"><path d="M11 0 V20"/><path class="head" d="M5 18 L11 27 L17 18 Z"/></svg><span>el proveedor contesta</span></div>
+        <div class="box"><b>4 · Nace el dato</b><span class="what">Un worker fabrica <code>{utc, sin, cos}</code> y lo envía cada cierto tiempo.</span><code class="ref">example/generator/GeneratorProvider.js:101</code><code class="ref">example/generator/generatorWorker.js:75</code></div>
+        <div class="arrow"><svg viewBox="0 0 22 28" aria-hidden="true"><path d="M11 0 V20"/><path class="head" d="M5 18 L11 27 L17 18 Z"/></svg><span>llega a la serie</span></div>
+        <div class="box"><b>5 · Se guarda en la serie</b><span class="what">Lo ordena por tiempo, evita duplicados, revisa límites y avisa <code>'add'</code>.</span><code class="ref">src/plugins/plot/configuration/PlotSeries.js:436</code><code class="ref">src/plugins/plot/configuration/PlotSeries.js:471</code></div>
+        <div class="arrow"><svg viewBox="0 0 22 28" aria-hidden="true"><path d="M11 0 V20"/><path class="head" d="M5 18 L11 27 L17 18 Z"/></svg><span>se convierte en x/y</span></div>
+        <div class="box end"><b>6 · Se dibuja el punto</b><span class="what">Pasa a un buffer, se agenda un cuadro y WebGL traza la línea.</span><code class="ref">src/plugins/plot/chart/MCTChartSeriesElement.js:108</code><code class="ref">src/plugins/plot/chart/MctChart.vue:768</code><code class="ref">src/plugins/plot/draw/DrawWebGL.js:204</code></div>
+      </div>
+
+      <div class="bridge">
+        <strong>Cómo se unen los carriles:</strong>
+        <span>los plugins del carril A son los que registran el proveedor del paso 1 y la vista de gráfica del paso 2.</span>
+        <span>El reloj (Time Conductor) marca el rango de tiempo que se pide: <code class="ref">src/api/time/TimeContext.js:391</code></span>
+      </div>
+    </div>
+  </section>
+
+  <!-- ===================== 5 PIEZAS ===================== -->
+  <section aria-labelledby="piezas">
+    <p class="eyebrow">Lo esencial</p>
+    <h2 id="piezas">Las 5 piezas clave</h2>
+    <ol class="pieces">
+      <li>
+        <span class="n">1</span>
+        <h3>El núcleo (MCT) <code class="ref">src/MCT.js:77</code></h3>
+        <p class="like">Es el tablero eléctrico de la sala de control.</p>
+        <p>Una sola clase crea la app y le cuelga todas las APIs. Por sí sola casi no muestra nada: todo lo visible viene de piezas enchufadas.</p>
+      </li>
+      <li>
+        <span class="n">2</span>
+        <h3>Plugins <code class="ref">src/MCT.js:435</code></h3>
+        <p class="like">Son los aparatos que enchufas al tablero.</p>
+        <p>Un plugin es una función que recibe <code>openmct</code> y registra cosas: tipos, vistas, proveedores. La gráfica, las tablas y el guardado local son plugins. El de Percy también lo será.</p>
+      </li>
+      <li>
+        <span class="n">3</span>
+        <h3>Objetos y tipos <code class="ref">src/api/objects/ObjectAPI.js:168</code> <code class="ref">src/api/types/TypeRegistry.js:59</code></h3>
+        <p class="like">Son las fichas del inventario: "Percy", "velocidad", "batería".</p>
+        <p>Todo lo que ves en el árbol de la izquierda es un objeto con un tipo. Si el objeto trae una lista <code>telemetry.values</code>, Open MCT sabe que produce datos y qué significa cada uno.</p>
+      </li>
+      <li>
+        <span class="n">4</span>
+        <h3>API de telemetría <code class="ref">src/api/telemetry/TelemetryAPI.js:167</code></h3>
+        <p class="like">Es la central telefónica entre quien tiene datos y quien los quiere.</p>
+        <p>Los proveedores se registran aquí. Cuando una vista pide datos (<code>request</code> o <code>subscribe</code>), esta API busca al proveedor correcto y junta suscripciones repetidas para no pedir dos veces lo mismo.</p>
+      </li>
+      <li>
+        <span class="n">5</span>
+        <h3>Vistas (la gráfica) <code class="ref">src/ui/registries/ViewRegistry.js:77</code></h3>
+        <p class="like">Son las pantallas de la sala de control.</p>
+        <p>Cada vista dice qué objetos puede mostrar. La gráfica (<code class="ref">src/plugins/plot/PlotViewProvider.js:38</code>) aparece sola cuando el objeto tiene tiempo y números, y se redibuja con WebGL cada vez que llega un punto.</p>
+      </li>
+    </ol>
+  </section>
+
+  <!-- ===================== PERCY ===================== -->
+  <section aria-labelledby="percy">
+    <p class="eyebrow">Nuestro rover</p>
+    <h2 id="percy">Cómo conectamos Percy</h2>
+    <p class="prose lead">La idea: el simulador 3D manda cada cierto tiempo un mensaje como <code>{"id":"velocidad","utc":1764252000000,"value":2.4}</code>. Open MCT lo recibe por WebSocket y lo dibuja. Hace falta escribir un plugin con 3 llamadas, más un puente pequeño entre los dos programas.</p>
+
+    <div class="flow" aria-label="Flujo de datos de Percy">
+      <span>Simulador Three.js</span><i>→ WebSocket →</i><span>Puente Node (reenvía)</span><i>→ WebSocket →</i><span>Plugin Percy en Open MCT</span><i>→</i><span>Gráfica</span>
+    </div>
+
+    <ol class="steps">
+      <li>
+        <h3>Un tipo para la telemetría de Percy</h3>
+        <p class="prose">Le dice a Open MCT que existe una clase de objeto nueva. API: <code class="ref">src/api/types/TypeRegistry.js:59</code></p>
+<pre><code>openmct.types.addType('percy.telemetry', {
+  name: 'Telemetría de Percy',
+  cssClass: 'icon-telemetry'
+});</code></pre>
+      </li>
+      <li>
+        <h3>La carpeta "Percy" y sus sensores</h3>
+        <p class="prose">Una carpeta en el árbol y un objeto por medición. Cada uno trae <code>telemetry.values</code>: el eje x es la hora (<code>hints.domain</code>) y el eje y el valor (<code>hints.range</code>). APIs: <code class="ref">src/api/objects/ObjectAPI.js:498</code> y <code class="ref">src/api/objects/ObjectAPI.js:168</code></p>
+<pre><code>const SENSORES = { velocidad: 'm/s', bateria: '%', rumbo: '°' };
+
+openmct.objects.addRoot({ namespace: 'percy', key: 'rover' });
+openmct.objects.addProvider('percy', {
+  get(id) {
+    if (id.key === 'rover') {
+      return Promise.resolve({
+        identifier: id, name: 'Percy', type: 'folder', location: 'ROOT',
+        composition: Object.keys(SENSORES).map((key) =&gt; ({ namespace: 'percy', key }))
+      });
+    }
+    return Promise.resolve({
+      identifier: id, name: id.key, type: 'percy.telemetry', location: 'percy:rover',
+      telemetry: { values: [
+        { key: 'utc', source: 'timestamp', name: 'Hora', format: 'utc', hints: { domain: 1 } },
+        { key: 'value', name: id.key, unit: SENSORES[id.key], format: 'float', hints: { range: 1 } }
+      ] }
+    });
+  }
+});</code></pre>
+      </li>
+      <li>
+        <h3>El proveedor en vivo</h3>
+        <p class="prose">Se suscribe al WebSocket y entrega cada dato a la gráfica. Devuelve una función para cortar la suscripción. API: <code class="ref">src/api/telemetry/TelemetryAPI.js:167</code></p>
+<pre><code>openmct.telemetry.addProvider({
+  supportsSubscribe: (obj) =&gt; obj.type === 'percy.telemetry',
+  subscribe(obj, callback) {
+    const ws = new WebSocket('ws://localhost:8090');
+    ws.onmessage = (e) =&gt; {
+      const d = JSON.parse(e.data);
+      if (d.id === obj.identifier.key) callback({ timestamp: d.utc, value: d.value });
+    };
+    return () =&gt; ws.close();
+  }
+});</code></pre>
+      </li>
+      <li>
+        <h3>Percy empieza a transmitir</h3>
+        <p class="prose">En nuestro <code>src/rover.js</code>, dentro de <code>update()</code>, unas veces por segundo se envían los valores al puente. El puente es un servidor Node de ~15 líneas que reenvía cada mensaje a quien esté conectado.</p>
+<pre><code><span class="c">// simulador (navegador)</span>
+ws.send(JSON.stringify({ id: 'velocidad', utc: Date.now(), value: state.speed }));</code></pre>
+      </li>
+    </ol>
+    <p class="note">Esto es una propuesta: todavía no está construido ni probado. Con solo <code>subscribe</code> la gráfica muestra datos desde que se abre. Para ver también el pasado, el mismo proveedor puede agregar <code>supportsRequest</code> y <code>request(obj, {start, end})</code>. Es el patrón del ejemplo <code class="ref">example/generator/GeneratorProvider.js:101</code> y de la guía oficial <code class="ref">API.md:440</code>.</p>
+  </section>
+
+  <!-- ===================== VERIFICACIÓN ===================== -->
+  <section aria-labelledby="verif">
+    <p class="eyebrow">Control de calidad</p>
+    <h2 id="verif">3 referencias abiertas al azar</h2>
+    <p class="prose lead">Antes de publicar se eligieron 3 archivo:línea al azar (con <code>shuf</code>) entre las del mapa y se abrió el archivo. Las 3 coinciden. Además se revisaron una por una las demás referencias de esta página.</p>
+    <div class="table-wrap">
+      <table>
+        <thead><tr><th>archivo:línea</th><th>Lo que dice el código</th><th>Resultado</th></tr></thead>
+        <tbody>
+          <tr><td><code class="ref">openmct.js:35</code></td><td><code>const openmct = new MCT();</code></td><td class="ok">Coincide</td></tr>
+          <tr><td><code class="ref">src/api/objects/ObjectAPI.js:168</code></td><td><code>addProvider(namespaceOrProvider, providerOrNothing) {</code></td><td class="ok">Coincide</td></tr>
+          <tr><td><code class="ref">src/plugins/plot/PlotViewProvider.js:38</code></td><td><code>canView(domainObject, objectPath) {</code> → <code>hasNumericTelemetry</code></td><td class="ok">Coincide</td></tr>
+        </tbody>
+      </table>
+    </div>
+  </section>
+
+  <footer>Mapa hecho a partir de una copia de solo lectura de <code>nasa/openmct</code> (commit 15ad062). No se instaló nada ni se cambió su código. Los números de línea pueden moverse en versiones futuras.</footer>
+</div>
+
+<script>
+  // Convierte cada archivo:línea en un enlace a esa línea en GitHub (mismo commit).
+  const BASE = 'https://github.com/nasa/openmct/blob/15ad062c5175a6959ba9b3af90160bdb90f3756f/';
+  document.querySelectorAll('code.ref').forEach((el) => {
+    const m = el.textContent.trim().match(/^(.+):(\d+)$/);
+    if (!m) return;
+    const a = document.createElement('a');
+    a.className = 'ref';
+    a.href = BASE + m[1] + (m[1].endsWith('.md') ? '?plain=1' : '') + '#L' + m[2];
+    a.target = '_blank';
+    a.rel = 'noopener';
+    a.textContent = el.textContent;
+    el.replaceWith(a);
+  });
+</script>
