@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
+import { createRover } from './rover.js';
 
 // ---------------------------------------------------------------
 // Paisaje marciano "de película": cielo caramelo con polvo,
@@ -31,11 +32,10 @@ camera.position.set(9, 2.6, 14);
 const controls = new OrbitControls(camera, renderer.domElement);
 controls.target.set(0, 1.4, 0);
 controls.enableDamping = true;
-controls.autoRotate = true;
-controls.autoRotateSpeed = 0.25;
-controls.maxPolarAngle = Math.PI * 0.49;
+controls.enablePan = false;
+controls.maxPolarAngle = Math.PI * 0.47;
 controls.minDistance = 4;
-controls.maxDistance = 60;
+controls.maxDistance = 40;
 
 // ---------- Ruido (value noise + fbm) ----------
 function hash(x, z) {
@@ -246,6 +246,52 @@ const dust = new THREE.Points(
 );
 scene.add(dust);
 
+// ---------- Rover Perseverance (modelo oficial NASA) ----------
+let rover = null;
+const lastRoverPos = new THREE.Vector3();
+const camTarget = new THREE.Vector3();
+const desiredCam = new THREE.Vector3();
+
+createRover({
+  scene,
+  heightAt,
+  obstacles: [{ x: 0, z: 0, r: 2.6 }], // la roca protagonista no se atraviesa
+  start: { x: 9, z: 6, yaw: -Math.PI / 2 },
+})
+  .then((r) => {
+    rover = r;
+    const p = rover.object.position;
+    lastRoverPos.copy(p);
+    // Cámara inicial: detrás y a un costado del rover, con la roca y el sol de fondo
+    controls.target.set(p.x, p.y + 1.3, p.z);
+    camera.position.set(p.x + 7, p.y + 2.6, p.z + 5.5);
+    controls.update();
+    window.rover = rover; // para inspeccionar desde la consola
+  })
+  .catch((e) => console.error('No se pudo cargar el rover:', e));
+
+function followRover(dt) {
+  const p = rover.object.position;
+  // La cámara acompaña el desplazamiento (se puede seguir orbitando con el mouse)
+  camera.position.add(desiredCam.subVectors(p, lastRoverPos));
+  lastRoverPos.copy(p);
+  camTarget.set(p.x, p.y + 1.3, p.z);
+  controls.target.copy(camTarget);
+
+  // Mientras maneja, la cámara se acomoda suavemente detrás del rover
+  if (Math.abs(rover.state.speed) > 0.2) {
+    const dist = camera.position.distanceTo(camTarget);
+    const back = rover.getForward().clone().multiplyScalar(-1);
+    back.y = 0.32;
+    desiredCam.copy(camTarget).addScaledVector(back.normalize(), dist);
+    camera.position.lerp(desiredCam, 1 - Math.exp(-1.8 * dt));
+  }
+
+  // El sol (y su caja de sombras) acompaña al rover
+  sun.position.copy(p).addScaledVector(SUN_DIR, 80);
+  sun.target.position.copy(p);
+}
+
 // ---------- Bucle ----------
 window.addEventListener('resize', () => {
   camera.aspect = window.innerWidth / window.innerHeight;
@@ -255,12 +301,24 @@ window.addEventListener('resize', () => {
 
 const clock = new THREE.Clock();
 renderer.setAnimationLoop(() => {
-  const dt = clock.getDelta();
+  const dt = Math.min(clock.getDelta(), 0.25);
+  if (rover) {
+    // Sub-pasos: el manejo es estable aunque baje la tasa de cuadros
+    const steps = Math.ceil(dt / 0.05);
+    for (let i = 0; i < steps; i++) rover.update(dt / steps);
+    followRover(dt);
+  }
+
+  // Polvo: viento suave hacia +x, siempre alrededor de la cámara
   const p = dustGeo.attributes.position;
+  const cx = camera.position.x, cz = camera.position.z;
   for (let i = 0; i < DUST_COUNT; i++) {
-    let x = p.getX(i) + dt * 1.6; // viento suave hacia +x
-    if (x > 60) x -= 120;
+    let x = p.getX(i) + dt * 1.6;
+    let z = p.getZ(i);
+    if (x > cx + 60) x -= 120; else if (x < cx - 60) x += 120;
+    if (z > cz + 60) z -= 120; else if (z < cz - 60) z += 120;
     p.setX(i, x);
+    p.setZ(i, z);
   }
   p.needsUpdate = true;
   controls.update();

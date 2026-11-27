@@ -8,9 +8,15 @@
     <style>
       html, body { margin: 0; height: 100%; overflow: hidden; background: #c98a55; }
       canvas { display: block; }
+      #hud {
+        position: fixed; left: 16px; bottom: 16px; padding: 8px 12px;
+        font: 13px/1.4 system-ui, sans-serif; color: #fff3e6;
+        background: rgba(60, 25, 10, 0.45); border-radius: 8px; pointer-events: none;
+      }
     </style>
   </head>
   <body>
+    <div id="hud"><b>W A S D</b> o flechas para manejar · mouse para mirar</div>
     <script type="module" src="/src/main.js"></script>
   </body>
 </html>
