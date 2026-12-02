@@ -5,9 +5,9 @@ import { rigWheels, calibrate, updateWheels } from './wheels.js';
 
 // Medidas reales de Perseverance (NASA): 3.0 m de largo, 2.7 m de ancho, 2.2 m de alto.
 const REAL_HEIGHT = 2.2;
-const MAX_SPEED = 3.5; // m/s (el real va a ~0.04 m/s; aquí lo aceleramos para que sea jugable)
-const ACCEL = 3.0;
-const TURN_RATE = 0.9; // rad/s
+const MAX_SPEED = 7; // m/s (el real va a ~0.04 m/s; aquí lo aceleramos para que sea jugable)
+const ACCEL = 5.0; // m/s², para que llegue rápido a la velocidad máxima
+const TURN_RATE = 1.1; // rad/s
 const CAMERA_PART = /cam|watson|lens/i;
 const NOT_CAMERA = /cover|wiring|bracket/i;
 
