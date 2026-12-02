@@ -102,6 +102,106 @@ try {
   if (!hiddenOk) errors.push('[check] la tecla T no ocultó el control de misión');
   if (!shownOk) errors.push('[check] la tecla T no volvió a mostrar el control de misión');
 
+  // Cámaras de Percy: clic real en cada punto que brilla → debe abrir una foto real de Marte
+  const camIds = await page
+    .waitForFunction(() => window.camaras?.cameras.length && window.camaras.cameras, { timeout: 30000 })
+    .then((h) => h.jsonValue())
+    .catch(() => []);
+  if (camIds.length !== 4) errors.push(`[check] se esperaban 4 cámaras con punto y hay ${camIds.length}`);
+  if (camIds.length) {
+    await page.keyboard.press('KeyT'); // oculta el panel para que no tape ningún punto
+    await panelIs(false);
+    const photoState = () =>
+      page.evaluate(() => {
+        const img = document.querySelector('#foto img');
+        return {
+          ...window.camaras.state,
+          photo: undefined,
+          src: img?.currentSrc || img?.src,
+          w: img?.naturalWidth || 0,
+          h: img?.naturalHeight || 0,
+          pie: document.querySelector('#foto .pie')?.innerText.replace(/\s+/g, ' ').trim(),
+          abierto: document.getElementById('foto')?.classList.contains('abierta'),
+        };
+      });
+    const waitRevealed = (prevSrc) =>
+      page
+        .waitForFunction(
+          (prev) => {
+            const img = document.querySelector('#foto img');
+            return window.camaras.state.status === 'revelada' && img.naturalWidth > 0 && img.src !== prev;
+          },
+          { timeout: 60000, polling: 200 }, prevSrc ?? null
+        )
+        .then(() => true)
+        .catch(() => false);
+
+    for (const [n, id] of camIds.entries()) {
+      const sel = `.camara[data-camara="${id}"]`;
+      const onScreen = await page
+        .waitForFunction((s) => { const b = document.querySelector(s); return b && !b.classList.contains('fuera'); }, { timeout: 15000, polling: 200 }, sel)
+        .then(() => true)
+        .catch(() => false);
+      if (!onScreen) { errors.push(`[check] el punto de la cámara "${id}" no aparece en pantalla`); continue; }
+      // El punto debe ser lo que hay bajo el mouse (nada lo tapa)
+      const onTop = await page.evaluate((s) => {
+        const b = document.querySelector(s), r = b.getBoundingClientRect();
+        return b.contains(document.elementFromPoint(r.left + r.width / 2, r.top + r.height / 2));
+      }, sel);
+      if (!onTop) errors.push(`[check] algo tapa el punto de la cámara "${id}"`);
+      await page.hover(sel);
+      // El nombre aparece con una transición corta (headless dibuja lento: se espera a que termine)
+      const tip = await page
+        .waitForFunction(
+          (s) => { const t = document.querySelector(`${s} span`); return getComputedStyle(t).opacity > 0.95 && t.innerText.replace(/\s+/g, ' '); },
+          { timeout: 5000, polling: 100 }, sel
+        )
+        .then((h) => h.jsonValue())
+        .catch(() => false);
+      if (n === 0) await page.screenshot({ path: 'screenshots/check-camara-nombre.png' });
+      if (!tip) errors.push(`[check] la cámara "${id}" no muestra su nombre al pasar el mouse`);
+
+      await page.click(sel);
+      const ok = await waitRevealed();
+      const st = await photoState();
+      const real = /^https:\/\/mars\.nasa\.gov\/mars2020-raw-images\//.test(st.src ?? '') && st.w >= 800;
+      const pieOk = /Sol \d+/.test(st.pie ?? '') && /(hace \d+ días?|hoy)/.test(st.pie ?? '');
+      console.log(`Cámara · ${id.padEnd(8)} ${ok && real && pieOk ? 'OK ' : 'FALLA'} "${tip}" → ${st.w}×${st.h} · ${st.pie}`);
+      if (!ok) errors.push(`[check] la cámara "${id}" no reveló su foto (estado: ${st.status})`);
+      if (!real) errors.push(`[check] la cámara "${id}" no abrió una foto real de la NASA (${st.src})`);
+      if (!pieOk) errors.push(`[check] la foto de "${id}" no dice sol y hace cuántos días: "${st.pie}"`);
+      await page.screenshot({ path: n === 0 ? 'screenshots/check-foto.png' : `screenshots/check-foto-${id}.png` });
+
+      if (n === 0) {
+        // Con la foto abierta, W no debe mover el rover
+        const p0 = await page.evaluate(() => ({ ...window.rover.state }));
+        await page.keyboard.down('KeyW');
+        await sleep(1200);
+        await page.keyboard.up('KeyW');
+        const p1 = await page.evaluate(() => ({ ...window.rover.state }));
+        if (Math.hypot(p1.x - p0.x, p1.z - p0.z) > 0.01) errors.push('[check] el rover se movió con la foto abierta');
+        // Flecha derecha: otra foto de la misma cámara
+        await page.keyboard.press('ArrowRight');
+        const nextOk = await waitRevealed(st.src);
+        const st2 = await photoState();
+        console.log(`Cámara · ${id} → flecha: ${nextOk && st2.camera === id && st2.index === 1 ? 'OK' : 'FALLA'} (${st2.index + 1}ª foto · ${st2.pie})`);
+        if (!nextOk || st2.index !== 1) errors.push('[check] la flecha → no mostró otra foto de la cámara');
+        // Clic en la foto: ampliar
+        await page.click('#foto .marco');
+        await sleep(600);
+        const zoomed = await page.evaluate(() => window.camaras.state.zoomed);
+        await page.screenshot({ path: 'screenshots/check-foto-ampliada.png' });
+        if (!zoomed) errors.push('[check] el clic en la foto no la amplió');
+      }
+
+      await page.keyboard.press('Escape');
+      const closed = await page.evaluate(() => !document.getElementById('foto').classList.contains('abierta'));
+      if (!closed) errors.push(`[check] Esc no cerró la foto de "${id}"`);
+    }
+    await page.keyboard.press('KeyT');
+    await panelIs(true);
+  }
+
   // Prueba de manejo: avanza con W y gira con A para dejar huellas
   if (hasRover) {
     // Chrome headless dibuja por software (muy pocos FPS), así que se mantiene
@@ -168,7 +268,7 @@ try {
   }
 
   await page.screenshot({ path: 'screenshots/check.png' });
-  console.log('Capturas: screenshots/check-start.png, check-mission.png, check-hidden.png, check-turn.png, check-spin.png, check.png');
+  console.log('Capturas: screenshots/check-start.png, check-mission.png, check-hidden.png, check-camara-nombre.png, check-foto.png (+ check-foto-*.png), check-turn.png, check-spin.png, check.png');
 } catch (e) {
   errors.push(`[check] ${e.message}`);
 } finally {

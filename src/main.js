@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { OrbitControls } from 'three/addons/controls/OrbitControls.js';
 import { createRover } from './rover.js';
 import { createMissionControl } from './mission/panel.js';
+import { createCameraShots } from './cameras/shots.js';
 
 createMissionControl(); // panel de telemetría real de Percy (tecla T)
 
@@ -251,6 +252,7 @@ scene.add(dust);
 
 // ---------- Rover Perseverance (modelo oficial NASA) ----------
 let rover = null;
+let shots = null; // cámaras de Percy que toman fotos reales
 const lastRoverPos = new THREE.Vector3();
 const camTarget = new THREE.Vector3();
 const desiredCam = new THREE.Vector3();
@@ -270,6 +272,7 @@ createRover({
     camera.position.set(p.x + 7, p.y + 2.6, p.z + 5.5);
     controls.update();
     window.rover = rover; // para inspeccionar desde la consola
+    shots = createCameraShots({ rover, camera });
   })
   .catch((e) => console.error('No se pudo cargar el rover:', e));
 
@@ -326,4 +329,5 @@ renderer.setAnimationLoop(() => {
   p.needsUpdate = true;
   controls.update();
   renderer.render(scene, camera);
+  shots?.update(); // después de mover la cámara, para que los puntos no se queden atrás
 });
